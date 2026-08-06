@@ -1,0 +1,10 @@
+# Self-signed TLS certificates (generated locally)
+*.pem
+*.key
+certs/
+
+# IDE
+.idea/
+
+# OS
+.DS_Store
