@@ -1,4 +1,14 @@
-# Self-signed TLS certificates (generated locally)
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Environment
+.env
+.env.*
+
+# TLS certs (from hw-03)
 *.pem
 *.key
 certs/

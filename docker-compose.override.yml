@@ -1,0 +1,10 @@
+services:
+  api:
+    build:
+      target: builder
+    volumes:
+      - ./src:/app/src
+      - ./tsconfig.json:/app/tsconfig.json
+    command: npm run dev
+    environment:
+      NODE_ENV: development
