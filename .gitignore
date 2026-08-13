@@ -1,10 +1,17 @@
-# Self-signed TLS certificates (generated locally)
-*.pem
-*.key
-certs/
+node_modules/
+dist/
+
+# Environment
+.env
+.env.*
 
 # IDE
 .idea/
 
 # OS
 .DS_Store
+
+# TLS (hw-03)
+*.pem
+*.key
+certs/

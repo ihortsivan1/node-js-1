@@ -1,0 +1,20 @@
+{
+  "name": "mini-nest",
+  "version": "0.1.0",
+  "description": "Custom IoC container — mini-Nest part 1",
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "reflect-metadata": "^0.2.2"
+  },
+  "devDependencies": {
+    "@swc/core": "^1.15.47",
+    "@types/node": "^22.10.2",
+    "typescript": "^6.0.0",
+    "unplugin-swc": "^1.5.11",
+    "vitest": "^3.0.5"
+  }
+}

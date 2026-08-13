@@ -1,0 +1,5 @@
+services:
+  api:
+    build: .
+    environment:
+      NODE_ENV: test

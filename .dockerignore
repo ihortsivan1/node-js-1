@@ -1,0 +1,14 @@
+node_modules
+dist
+.git
+.gitignore
+.env
+.env.*
+*.md
+Dockerfile*
+docker-compose*.yml
+.idea
+.DS_Store
+certs
+*.pem
+*.key
