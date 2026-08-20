@@ -12,4 +12,5 @@ export interface RouteMetadata {
 export interface ParamMetadata {
   type: 'body' | 'param' | 'query';
   name?: string;
+  schema?: import('zod').ZodType;
 }

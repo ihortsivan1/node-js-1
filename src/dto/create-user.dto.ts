@@ -1,12 +1,9 @@
-import { IsEmail, IsNotEmpty, MinLength } from 'class-validator';
+import { z } from 'zod';
 
-export class CreateUserDto {
-  @IsNotEmpty()
-  name!: string;
+export const CreateUserSchema = z.object({
+  name: z.string().min(1),
+  email: z.string().email(),
+  password: z.string().min(8),
+});
 
-  @IsEmail()
-  email!: string;
-
-  @MinLength(8)
-  password!: string;
-}
+export type CreateUserDto = z.infer<typeof CreateUserSchema>;

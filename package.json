@@ -1,16 +1,15 @@
 {
   "name": "mini-nest",
-  "version": "0.1.0",
-  "description": "Custom IoC container — mini-Nest part 1",
+  "version": "0.3.0",
+  "description": "Custom mini-Nest: IoC + HTTP + lifecycle",
   "scripts": {
     "build": "tsc",
     "test": "vitest run",
     "test:watch": "vitest"
   },
   "dependencies": {
-    "class-transformer": "^0.5.1",
-    "class-validator": "^0.14.1",
-    "reflect-metadata": "^0.2.2"
+    "reflect-metadata": "^0.2.2",
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@swc/core": "^1.15.47",

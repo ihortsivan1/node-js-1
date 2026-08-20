@@ -2,7 +2,8 @@ import { Controller } from '../decorators/controller';
 import { Injectable } from '../decorators/injectable';
 import { Get, Post } from '../decorators/methods';
 import { Body, Param, Query } from '../decorators/params';
-import { CreateUserDto } from '../dto/create-user.dto';
+import { CreateUserSchema, CreateUserDto } from '../dto/create-user.dto';
+import { NotFoundError } from '../errors/not-found.error';
 import { UsersService } from '../services/users.service';
 
 @Injectable()
@@ -12,7 +13,14 @@ export class UsersController {
 
   @Get(':id')
   getById(@Param('id') id: string) {
-    return { id };
+    if (id === 'missing') {
+      throw new NotFoundError('User not found');
+    }
+
+    return {
+      id,
+      requestId: this.usersService.getRequestIdFromContext(),
+    };
   }
 
   @Get()
@@ -21,12 +29,16 @@ export class UsersController {
   }
 
   @Post()
-  create(@Body() dto: CreateUserDto) {
+  create(@Body(CreateUserSchema) dto: CreateUserDto) {
     const user = this.usersService.create(dto);
     return {
       user,
-      isDtoInstance: dto instanceof CreateUserDto,
-      dtoType: dto.constructor.name,
+      validatedBy: 'zod',
     };
+  }
+
+  @Get('debug/boom')
+  boom() {
+    throw new Error('boom');
   }
 }

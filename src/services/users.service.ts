@@ -1,3 +1,4 @@
+import { requestContext } from '../context/request-context';
 import { Injectable } from '../decorators/injectable';
 import { CreateUserDto } from '../dto/create-user.dto';
 
@@ -10,12 +11,17 @@ export class UsersService {
     return this.callCount;
   }
 
+  getRequestIdFromContext(): string | undefined {
+    return requestContext.getRequestId();
+  }
+
   create(dto: CreateUserDto) {
     this.callCount += 1;
     return {
       id: this.callCount,
       name: dto.name,
       email: dto.email,
+      requestId: requestContext.getRequestId(),
     };
   }
 }

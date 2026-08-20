@@ -1,6 +1,6 @@
-# mini-nest — Part 1 + Part 2
+# mini-nest — Part 1 + Part 2 + Part 3
 
-Власний IoC-контейнер (Part 1) + HTTP-шар поверх `node:http` з декораторами маршрутів (Part 2).
+Власний IoC-контейнер, HTTP-шар поверх `node:http` і повний request lifecycle (guards, interceptors, pipes, filters, ALS).
 
 ## Запуск
 
@@ -19,75 +19,110 @@ docker compose run --rm api npm test
 
 ```
 src/
-├── decorators/
-│   ├── injectable.ts      # @Injectable({ scope? })
-│   ├── inject.ts          # @Inject(token)
-│   ├── controller.ts      # @Controller(prefix)
-│   ├── methods.ts         # @Get / @Post
-│   └── params.ts          # @Body, @Param, @Query
-├── container.ts           # IoC-контейнер
-├── router.ts              # збір маршрутів із метаданих
-├── dispatcher.ts          # HTTP-шар поверх node:http
+├── decorators/           # @Injectable, @Controller, @Get, @Body...
+├── container.ts          # IoC-контейнер
+├── router.ts             # маршрути з метаданих
+├── dispatcher.ts         # HTTP + lifecycle pipeline
+├── context/
+│   └── request-context.ts  # AsyncLocalStorage
+├── guards/
+│   └── auth.guard.ts
+├── interceptors/
+│   └── logging.interceptor.ts
 ├── pipes/
-│   └── validation.pipe.ts # class-validator + class-transformer
+│   └── zod-validation.pipe.ts
+├── filters/
+│   └── exception.filter.ts
 ├── dto/
 │   └── create-user.dto.ts
-├── controllers/
-│   └── users.controller.ts
-├── services/
-│   └── users.service.ts
-└── app.ts                 # createApp([Controllers...])
+└── controllers/
+    └── users.controller.ts
 test/
-├── setup.ts
 ├── container.test.ts
-└── http.test.ts
+├── http.test.ts
+├── lifecycle-order.test.ts
+└── lifecycle.test.ts
 ```
+
+## Життєвий цикл запиту
+
+```
+  HTTP request
+       │
+       ▼
+┌──────────────┐
+│  middleware  │  X-Request-Id → AsyncLocalStorage.run()
+└──────┬───────┘
+       ▼
+┌──────────────┐
+│    guard     │  AuthGuard: Authorization? → ні = 403
+└──────┬───────┘
+       ▼
+┌──────────────┐
+│ interceptor  │  LoggingInterceptor: before
+│   :before    │
+└──────┬───────┘
+       ▼
+┌──────────────┐
+│    pipe      │  ZodValidationPipe: body → DTO
+└──────┬───────┘
+       ▼
+┌──────────────┐
+│   handler    │  метод контролера
+└──────┬───────┘
+       ▼
+┌──────────────┐
+│ interceptor  │  LoggingInterceptor: after + log ms
+│   :after     │
+└──────┬───────┘
+       ▼
+  JSON response (+ X-Request-Id)
+
+  будь-яка помилка ↑
+       │
+       ▼
+┌──────────────┐
+│   exception  │  NotFound → 404, Validation → 400, інше → 500
+│    filter    │
+└──────────────┘
+```
+
+## Чому AsyncLocalStorage, а не глобальна змінна
+
+Node.js обробляє запити **конкурентно** в одному потоці: поки один запит чекає на `await` (БД, файл), event loop встигає обробити наступний. Глобальна змінна `currentRequestId` буде перезаписана другим запитом до того, як перший дійде до логера — у логах опиниться **чужий** id.
+
+`AsyncLocalStorage.run({ requestId }, handler)` створює **ізольований контекст** для кожного запиту. Будь-який код у ланцюжку — сервіс, репозиторій — читає `requestContext.getRequestId()` і завжди отримує **свій** id, без передачі параметром через кожен метод.
 
 ## Part 1: IoC Container
 
-TypeScript з `emitDecoratorMetadata: true` під час компіляції записує типи параметрів конструктора у метадані класу через `Reflect.defineMetadata('design:paramtypes', [DepA, DepB], Target)`. Це працює **лише якщо на класі є хоч один декоратор** (наприклад, `@Injectable()`) — без декоратора метадані не генеруються, навіть при увімкненому `emitDecoratorMetadata`.
-
-Контейнер читає ці типи через `Reflect.getMetadata('design:paramtypes', Target)` і рекурсивно створює кожну залежність.
+`Reflect.getMetadata('design:paramtypes', Target)` + рекурсивний `resolve()`. `@Inject(token)` для Symbol-токенів. Скоупи `singleton` / `transient`. Детекція циклів A → B → A.
 
 ## Part 2: HTTP + Decorators
 
-### Як параметр-декоратор знає, куди підставити значення
+`@Controller`, `@Get`, `@Post`, `@Body`, `@Param`, `@Query` — metadata-driven routing поверх `node:http`.
 
-`@Body()`, `@Param('id')`, `@Query('limit')` — це **parameter decorators**. TypeScript викликає їх під час оголошення класу і передає `(target, propertyKey, parameterIndex)`. Декоратор записує у метадані методу мапу `{ [parameterIndex]: { type: 'body' | 'param' | 'query', name? } }` через `Reflect.defineMetadata`.
+## Part 3: Lifecycle
 
-Під час HTTP-запиту диспетчер:
-1. Знаходить маршрут через `Router` (читає метадані `@Controller` + `@Get`/`@Post`)
-2. Резолвить контролер через IoC-контейнер
-3. Читає мапу параметрів методу
-4. Будує масив аргументів: `pathParams['id']` для `@Param`, `url.searchParams` для `@Query`, JSON body для `@Body`
-5. Для `@Body()` з типом DTO — `plainToInstance` + `validate`, інакше 400 з `{ field, constraints }`
-6. Викликає метод контролера і серіалізує результат у JSON
-
-### Приклад
-
-```typescript
-@Injectable()
-@Controller('users')
-class UsersController {
-  constructor(private usersService: UsersService) {}
-
-  @Get(':id')
-  getById(@Param('id') id: string) {
-    return { id };
-  }
-
-  @Post()
-  create(@Body() dto: CreateUserDto) {
-    return this.usersService.create(dto);
-  }
-}
-```
+| Компонент | Роль |
+|-----------|------|
+| **AuthGuard** | `Authorization` header → false = 403 до handler/pipe |
+| **LoggingInterceptor** | `GET /users/1 — 12.3 ms` |
+| **ZodValidationPipe** | `plainToInstance` замінено на `schema.safeParse`, помилки через `error.issues` |
+| **ExceptionFilter** | NotFoundError → 404, ValidationError → 400, Error → 500 без stack |
+| **AsyncLocalStorage** | `X-Request-Id` у контексті та відповіді |
 
 ## Acceptance criteria
 
 ```bash
 grep -RE "@nestjs|express|fastify" package.json src/
-grep -rn "Reflect.getMetadata" src/
-npm test                                    # 13 passed
+grep -rn "from 'zod'" src/
+grep -n "requestId" src/services/*.ts
+npm test                                    # 22 passed
 docker compose run --rm api npm test
+```
+
+## Приклад запиту
+
+```bash
+curl -si -H "Authorization: Bearer token" -H "X-Request-Id: my-id" http://localhost:3000/users/1
 ```

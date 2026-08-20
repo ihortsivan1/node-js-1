@@ -2,8 +2,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import http from 'node:http';
 import { createApp } from '../src/app';
 import { UsersController } from '../src/controllers/users.controller';
-import { CreateUserDto } from '../src/dto/create-user.dto';
 import { UsersService } from '../src/services/users.service';
+
+const authHeaders = {
+  Authorization: 'Bearer test-token',
+};
 
 describe('HTTP dispatcher', () => {
   let server: http.Server;
@@ -11,7 +14,7 @@ describe('HTTP dispatcher', () => {
   let app: ReturnType<typeof createApp>;
 
   beforeAll(async () => {
-    app = createApp([UsersController]);
+    app = createApp({ controllers: [UsersController] });
     server = app.listen(0);
 
     await new Promise<void>((resolve) => {
@@ -33,19 +36,19 @@ describe('HTTP dispatcher', () => {
   });
 
   it('finds a route decorated with @Controller and @Get', async () => {
-    const response = await fetch(`${baseUrl}/users/42`);
+    const response = await fetch(`${baseUrl}/users/42`, { headers: authHeaders });
     expect(response.status).toBe(200);
   });
 
   it('injects @Param value into the handler argument', async () => {
-    const response = await fetch(`${baseUrl}/users/42`);
+    const response = await fetch(`${baseUrl}/users/42`, { headers: authHeaders });
     const body = await response.json();
 
     expect(body.id).toBe('42');
   });
 
   it('injects @Query value into the handler argument', async () => {
-    const response = await fetch(`${baseUrl}/users?limit=5`);
+    const response = await fetch(`${baseUrl}/users?limit=5`, { headers: authHeaders });
     const body = await response.json();
 
     expect(body.limit).toBe(5);
@@ -60,7 +63,10 @@ describe('HTTP dispatcher', () => {
 
     const response = await fetch(`${baseUrl}/users`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        ...authHeaders,
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify(payload),
     });
 
@@ -72,7 +78,10 @@ describe('HTTP dispatcher', () => {
   it('returns 400 with field details for invalid DTO', async () => {
     const response = await fetch(`${baseUrl}/users`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        ...authHeaders,
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify({ email: 'not-an-email' }),
     });
 
@@ -87,10 +96,13 @@ describe('HTTP dispatcher', () => {
     );
   });
 
-  it('passes valid DTO instance to the handler', async () => {
+  it('passes valid DTO through Zod pipe to the handler', async () => {
     const response = await fetch(`${baseUrl}/users`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        ...authHeaders,
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify({
         name: 'Bob',
         email: 'bob@example.com',
@@ -101,8 +113,7 @@ describe('HTTP dispatcher', () => {
     expect([200, 201]).toContain(response.status);
 
     const body = await response.json();
-    expect(body.isDtoInstance).toBe(true);
-    expect(body.dtoType).toBe(CreateUserDto.name);
+    expect(body.validatedBy).toBe('zod');
   });
 
   it('creates controller dependencies via IoC container singleton', () => {
