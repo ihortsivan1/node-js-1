@@ -1,0 +1,19 @@
+{
+  "name": "marketplace-api",
+  "version": "1.0.0",
+  "description": "Marketplace API — OpenAPI contract + runtime validation (variant B)",
+  "private": true,
+  "scripts": {
+    "start": "node app.cjs",
+    "lint": "redocly lint openapi/openapi.yaml",
+    "test": "node --test test/contract.test.mjs",
+    "verify": "npm run lint && npm run test"
+  },
+  "dependencies": {
+    "express": "4.22.2",
+    "express-openapi-validator": "5.6.2"
+  },
+  "devDependencies": {
+    "@redocly/cli": "2.46.0"
+  }
+}
