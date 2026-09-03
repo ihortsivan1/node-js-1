@@ -1,114 +1,119 @@
-# HW-09: Marketplace API — OpenAPI Contract
+# Marketplace API
 
-Перше ДЗ курсового проєкту: OpenAPI-спека + **runtime-валідація на кордоні (варіант Б)**.
+Курсовий проєкт: OpenAPI-контракт + typed configuration + ротація секретів БД.
 
-## Обраний варіант
+## Configuration
 
-**Варіант Б** — Express-сервер з `express-openapi-validator`, який валідує запити й відповіді проти `openapi/openapi.yaml`. Помилки валідатора перекладаються у `application/problem+json`.
+### Змінні середовища
 
-## Швидкий старт
+| Змінна | Обовʼязкова | Опис |
+|--------|-------------|------|
+| `NODE_ENV` | ні (default: `development`) | Режим роботи |
+| `PORT` | ні (default: `3000`) | HTTP-порт |
+| `DB_HOST` | **так** | Хост Postgres |
+| `DB_PORT` | ні (default: `5432`) | Порт Postgres |
+| `DB_USER` | **так** | Користувач БД |
+| `DB_NAME` | **так** | Імʼя бази |
+| `DB_PASSWORD_FILE` | ні (default: `secrets/db_password`) | Шлях до файла з паролем |
+
+Пароль БД **не** передається через env — лише через файл `secrets/db_password`.
+
+### Запуск
 
 ```bash
+cp .env.example .env
+echo 'secret' > secrets/db_password   # має збігатися з POSTGRES_PASSWORD у compose
+
 npm install
-npm start          # http://localhost:3000
-npm test           # contract-тести
-npm run verify     # lint + test
+npm run check:env          # .env.example синхронний зі схемою
+docker compose up -d postgres
+npm run start              # fail-fast validate → NestJS → /health
 ```
 
-## Структура
-
-```
-openapi/
-  openapi.yaml     # контракт API (2 ресурси, 5 операцій)
-app.cjs            # Express + express-openapi-validator + in-memory дані
-test/
-  contract.test.mjs
-README.md
-```
-
-## API (5 операцій)
-
-| Метод | Шлях | operationId | Опис |
-|-------|------|-------------|------|
-| GET | `/products` | listProducts | Cursor-пагінація (`limit`, `cursor` → `items`, `next_cursor`) |
-| POST | `/products` | createProduct | Створити товар |
-| GET | `/products/{productId}` | getProduct | Отримати товар |
-| POST | `/orders` | createOrder | Створити замовлення (**Idempotency-Key** required) |
-| GET | `/orders/{orderId}` | getOrder | Отримати замовлення |
-
-## Перевірка acceptance criteria
-
-### 1. Спека валідна (Redocly)
+Перевірка:
 
 ```bash
-npx @redocly/cli lint openapi/openapi.yaml
-# exit code 0
+curl -s http://localhost:3000/health
+# {"status":"ok","uptime":...,"db":"connected"}
 ```
 
-### 2. Обсяг спеки
+### Fail-fast
+
+Якщо обовʼязкова змінна відсутня, процес **не стартує**:
 
 ```bash
-npx @redocly/cli bundle openapi/openapi.yaml -o spec.json
-
-node -e "const s=require('./spec.json'),M=['get','post','put','patch','delete'];\
-const ops=Object.entries(s.paths).flatMap(([p,v])=>Object.keys(v).filter(m=>M.includes(m)).map(m=>[p,m]));\
-const idem=ops.flatMap(([p,m])=>s.paths[p][m].parameters??[]).find(x=>x.in==='header'&&/idempotency-key/i.test(x.name));\
-console.log('операцій:',ops.length,'· ресурсів:',new Set(Object.keys(s.paths).map(p=>p.split('/')[1])).size);\
-console.log('Idempotency-Key: required =',idem?.required,'· опис, символів =',(idem?.description??'').trim().length)"
-# очікуємо: операцій ≥ 5 · ресурсів ≥ 2 · required = true · опис ≥ 40 символів
+mv .env /tmp/.env.backup
+env -u DB_HOST npm run start ; echo exit:$?
+mv /tmp/.env.backup .env
+# очікуємо: DB_HOST: Required, exit ≠ 0
 ```
 
-### 3. Idempotency-Key, cursor, problem+json
+### Ротація пароля БД (без рестарту)
 
 ```bash
-grep -c 'Idempotency-Key' openapi/openapi.yaml    # ≥ 1
-grep -c 'next_cursor' openapi/openapi.yaml         # ≥ 1
-grep -c 'application/problem+json' openapi/openapi.yaml  # ≥ 2
+# 1. Запустити стек
+docker compose up -d
+
+# 2. Запамʼятати uptime
+curl -s http://localhost:3000/health | jq .uptime
+
+# 3. Виконати ротацію
+bash rotate.sh
+
+# 4. Переконатися, що сервіс живий і uptime зріс
+curl -s http://localhost:3000/health | jq .
 ```
 
-### 4. Contract-частина (варіант Б)
+`rotate.sh` виконує:
+1. `ALTER ROLE app PASSWORD '...'` у Postgres
+2. Оновлює `secrets/db_password`
+3. `pg_terminate_backend` — старі зʼєднання закриваються, пул відкриває нові з новим паролем
 
-Після `npm start` (або `npm test`):
+> Після `docker compose down -v` Postgres повертається до стартового пароля `secret` — поверни файл: `echo secret > secrets/db_password`
+
+### Docker (образ без секретів)
 
 ```bash
-# Без Idempotency-Key → 400 problem+json
-curl -si -X POST http://localhost:3000/orders \
-  -H 'Content-Type: application/json' \
-  -d '{"items":[{"product_id":"p1","quantity":1}]}'
+npm run build
+docker build -t myapp .
 
-# Порожній items → 400 з деталлю валідатора
-curl -si -X POST http://localhost:3000/orders \
-  -H 'Content-Type: application/json' \
-  -H 'Idempotency-Key: demo-key-001' \
-  -d '{"items":[]}'
-
-# Валідний запит → 201
-curl -si -X POST http://localhost:3000/orders \
-  -H 'Content-Type: application/json' \
-  -H 'Idempotency-Key: demo-key-002' \
-  -d '{"items":[{"product_id":"p1","quantity":1}]}'
+docker run --rm myapp ls -a /app          # є .env.example, немає .env і secrets/
+docker run --rm myapp sh -c 'cat /app/.env' 2>&1   # No such file
 ```
 
-Очікувані `detail` від валідатора:
-- `request/headers must have required property 'idempotency-key'`
-- `request/body/items must NOT have fewer than 1 items`
-
-### 5. Автоматичні тести
+### Перевірка git / секретів
 
 ```bash
-npm test
-# 7 passed, exit 0
+git check-ignore .env
+git ls-files .env                         # порожньо
+npm run check:env
 ```
 
-## Idempotency (додатковий виклик)
+## Архітектура конфігурації
 
-- Той самий `Idempotency-Key` + те саме тіло → **201** + заголовок `Idempotency-Replay: true`
-- Той самий ключ + інше тіло → **422** `application/problem+json`
+```
+process.env → zod-схема (validateEnv, fail-fast)
+           → ConfigService<Env, true>
+           → код
 
-## Чому спека + валідатор
+secrets/db_password → password: () => readFile()
+                   → pg.Pool → PostgreSQL
+```
 
-OpenAPI-файл сам по собі нічого не примушує — це **обіцянка**. `express-openapi-validator` з `validateResponses: true` — той, хто **звіряє**: якщо handler віддає `totalCents` замість `total_cents`, клієнт отримає 500 з detail від валідатора — рантайм-аналог contract drift.
+## OpenAPI (HW-09)
 
-## Гроші
+Спека: `openapi/openapi.yaml`. Contract-тести (Express): `npm test`.
 
-Усі суми — **цілі копійки** (`total_cents`, `price_cents`), без float.
+## Структура HW-11
+
+```
+src/config/env.schema.ts      # zod-схема + validateEnv
+src/config/env.module.ts      # ConfigModule.forRoot({ validate })
+src/database/database.service.ts  # pg Pool з dynamic password
+scripts/check-env-example.mjs
+.env.example                  # контракт (у git)
+secrets/db_password           # секрет (у .gitignore)
+rotate.sh
+docker-compose.yml
+Dockerfile + .dockerignore
+```

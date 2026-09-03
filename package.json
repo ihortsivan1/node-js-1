@@ -1,19 +1,33 @@
 {
   "name": "marketplace-api",
-  "version": "1.0.0",
-  "description": "Marketplace API — OpenAPI contract + runtime validation (variant B)",
+  "version": "1.1.0",
+  "description": "Marketplace API — configuration, secrets, DB password rotation",
   "private": true,
   "scripts": {
-    "start": "node app.cjs",
+    "build": "tsc",
+    "start": "npm run build && node dist/main.js",
+    "start:dev": "npm run build && node --watch dist/main.js",
+    "check:env": "node scripts/check-env-example.mjs",
     "lint": "redocly lint openapi/openapi.yaml",
     "test": "node --test test/contract.test.mjs",
-    "verify": "npm run lint && npm run test"
+    "verify": "npm run check:env && npm run build"
   },
   "dependencies": {
+    "@nestjs/common": "^11.0.7",
+    "@nestjs/config": "^4.0.0",
+    "@nestjs/core": "^11.0.7",
+    "@nestjs/platform-express": "^11.0.7",
     "express": "4.22.2",
-    "express-openapi-validator": "5.6.2"
+    "express-openapi-validator": "5.6.2",
+    "pg": "^8.13.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1",
+    "zod": "^3.24.1"
   },
   "devDependencies": {
-    "@redocly/cli": "2.46.0"
+    "@redocly/cli": "2.46.0",
+    "@types/node": "^22.10.2",
+    "@types/pg": "^8.11.10",
+    "typescript": "^5.7.2"
   }
 }

@@ -1,5 +1,10 @@
 node_modules/
 dist/
+.env
+secrets/
 spec.json
 .idea/
 .DS_Store
+certs/
+*.pem
+*.key
